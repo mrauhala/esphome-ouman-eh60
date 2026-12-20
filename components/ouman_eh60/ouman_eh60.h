@@ -42,6 +42,8 @@ class OumanEH60 : public Component, public uart::UARTDevice {
   /// Channel 1 (home/away switch) is ON at home; channels 2-9 are ON/OFF inputs.
   void set_channel_sensor(int channel, binary_sensor::BinarySensor *s) { this->channel_[channel] = s; }
   void set_connected_sensor(binary_sensor::BinarySensor *s) { this->connected_ = s; }
+  /// On while the burglar alarm is armed: the bypass (M2 Ohisulkija) is OFF.
+  void set_armed_sensor(binary_sensor::BinarySensor *s) { this->armed_ = s; }
   void set_last_message_sensor(text_sensor::TextSensor *s) { this->last_message_ = s; }
   void set_last_command_sensor(text_sensor::TextSensor *s) { this->last_command_ = s; }
   void set_last_alarm_sensor(text_sensor::TextSensor *s) { this->last_alarm_ = s; }
@@ -58,12 +60,16 @@ class OumanEH60 : public Component, public uart::UARTDevice {
   /// Queue a text message for the EH-60, as if it came from `sender`. It replies to that number.
   void send_message(const std::string &utf8_text);
   void request_measurements();  // <id> MITTAUKSET
-  void request_settings();      // <id> <code> ASETUSARVOT TERMO
+  void request_settings();      // <id> <code> ASETUSARVOT TERMO and JÄÄTV
   void sync_clock();            // <id> KELLONAIKA: <now>
   void set_home(bool home);     // <id> KOTONA / <id> POISSA
   /// Change the thermostat setpoint for home (true) or away (false). False if the current
   /// setpoints are not known yet: the EH-60 takes all three values in one message.
   bool set_setpoint(bool for_home, float celsius);
+  /// Change the frost alarm limit (JÄÄTV ALARAJAHÄL). False if the settings are not known yet.
+  bool set_frost_limit(float celsius);
+  /// Arm the burglar alarm (<id> MURTO). The EH-60 cannot be disarmed by message: only on site.
+  void arm();
   /// Acknowledge an alarm by sending its message back. False if the alarm is not known.
   bool acknowledge_alarm(const std::string &alarm_id);
   /// Installation aid: sends a marker that comes straight back when DB9 pins 2 and 3 are bridged.
@@ -73,6 +79,7 @@ class OumanEH60 : public Component, public uart::UARTDevice {
   std::optional<bool> home() const { return this->home_; }
   std::optional<float> temperature(int channel) const { return this->temperatures_[channel]; }
   std::optional<float> setpoint(bool for_home) const { return for_home ? this->home_setpoint_ : this->away_setpoint_; }
+  std::optional<float> frost_limit() const { return this->frost_limit_; }
   /// millis() of the last thing heard from the EH-60 (0 = nothing yet).
   uint32_t last_activity() const { return this->last_rx_; }
 
@@ -119,6 +126,7 @@ class OumanEH60 : public Component, public uart::UARTDevice {
   sensor::Sensor *temperature_[10]{};
   binary_sensor::BinarySensor *channel_[10]{};
   binary_sensor::BinarySensor *connected_{nullptr};
+  binary_sensor::BinarySensor *armed_{nullptr};
   text_sensor::TextSensor *last_message_{nullptr};
   text_sensor::TextSensor *last_command_{nullptr};
   text_sensor::TextSensor *last_alarm_{nullptr};
@@ -151,6 +159,8 @@ class OumanEH60 : public Component, public uart::UARTDevice {
   std::optional<float> home_setpoint_;
   std::optional<float> away_setpoint_;
   std::optional<float> hysteresis_;
+  std::optional<float> frost_limit_;
+  std::optional<float> frost_delay_;
   std::vector<KnownAlarm> alarms_;
   int clock_synced_day_{-1};
 };
@@ -188,6 +198,11 @@ template<typename... Ts> class RefreshAction : public Action<Ts...>, public Pare
     this->parent_->request_measurements();
     this->parent_->request_settings();
   }
+};
+
+template<typename... Ts> class ArmAction : public Action<Ts...>, public Parented<OumanEH60> {
+ public:
+  void play(const Ts &...x) override { this->parent_->arm(); }
 };
 
 template<typename... Ts> class SyncClockAction : public Action<Ts...>, public Parented<OumanEH60> {

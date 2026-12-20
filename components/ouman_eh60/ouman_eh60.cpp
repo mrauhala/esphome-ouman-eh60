@@ -584,6 +584,29 @@ void OumanEH60::request_measurements() { this->send_message(this->device_id_ + "
 
 void OumanEH60::request_settings() {
   this->send_message(this->device_id_ + " " + this->service_code_ + " ASETUSARVOT TERMO");
+  this->send_message(this->device_id_ + " " + this->service_code_ + " ASETUSARVOT JÄÄTV");
+}
+
+void OumanEH60::arm() {
+  ESP_LOGI(TAG, "Arming the burglar alarm");
+  this->send_message(this->device_id_ + " MURTO");  // confirmed with "Muutettu: MURTO: M2 Ohisulkija=ON *OFF"
+}
+
+bool OumanEH60::set_frost_limit(float celsius) {
+  if (!this->frost_limit_.has_value() || !this->frost_delay_.has_value()) {
+    ESP_LOGW(TAG, "Frost alarm settings not read from the EH-60 yet; asking for them, try again in a minute");
+    this->request_settings();
+    return false;
+  }
+  celsius = std::max(-50.0f, std::min(50.0f, roundf(celsius * 10.0f) / 10.0f));
+  this->frost_limit_ = celsius;
+  char b[120];
+  // The order and spelling of the EH-60's own reply (the manual's example differs).
+  snprintf(b, sizeof(b), " %s ASETUSARVOT: JÄÄTV Jäätymisvaara: HÄL.VIIVE=%.0fs ALARAJAHÄL=%.1fC",
+           this->service_code_.c_str(), *this->frost_delay_, celsius);
+  this->send_message(this->device_id_ + b);
+  this->state_callback_.call();
+  return true;
 }
 
 void OumanEH60::set_home(bool home) {
@@ -733,6 +756,8 @@ void OumanEH60::process_message_(const std::string &utf8) {
     if (this->channel_[1] != nullptr)
       this->channel_[1]->publish_state(*r.home);
   }
+  if (r.on_off[2].has_value() && this->armed_ != nullptr)
+    this->armed_->publish_state(!*r.on_off[2]);
   for (int ch = 2; ch <= 9; ch++) {
     if (r.on_off[ch].has_value() && this->channel_[ch] != nullptr)
       this->channel_[ch]->publish_state(*r.on_off[ch]);
@@ -744,6 +769,13 @@ void OumanEH60::process_message_(const std::string &utf8) {
       if (this->temperature_[ch] != nullptr)
         this->temperature_[ch]->publish_state(v.has_value() ? *v : NAN);
     }
+  }
+  if (r.frost_limit.has_value() || r.frost_delay.has_value()) {
+    if (r.frost_limit.has_value())
+      this->frost_limit_ = r.frost_limit;
+    if (r.frost_delay.has_value())
+      this->frost_delay_ = r.frost_delay;
+    changed = true;
   }
   if (r.home_setpoint.has_value() || r.away_setpoint.has_value() || r.hysteresis.has_value()) {
     if (r.home_setpoint.has_value())

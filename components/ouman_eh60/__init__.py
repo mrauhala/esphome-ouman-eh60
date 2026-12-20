@@ -49,6 +49,7 @@ SendMessageAction = ouman_eh60_ns.class_("SendMessageAction", automation.Action)
 AcknowledgeAlarmAction = ouman_eh60_ns.class_("AcknowledgeAlarmAction", automation.Action)
 RefreshAction = ouman_eh60_ns.class_("RefreshAction", automation.Action)
 SyncClockAction = ouman_eh60_ns.class_("SyncClockAction", automation.Action)
+ArmAction = ouman_eh60_ns.class_("ArmAction", automation.Action)
 LoopbackTestAction = ouman_eh60_ns.class_("LoopbackTestAction", automation.Action)
 
 HUB_SCHEMA = cv.Schema({cv.GenerateID(CONF_OUMAN_EH60_ID): cv.use_id(OumanEH60)})
@@ -164,6 +165,7 @@ async def _simple_action(config, action_id, template_arg, args):
 for _name, _cls in (
     ("ouman_eh60.refresh", RefreshAction),
     ("ouman_eh60.sync_clock", SyncClockAction),
+    ("ouman_eh60.arm", ArmAction),
     ("ouman_eh60.loopback_test", LoopbackTestAction),
 ):
     automation.register_action(

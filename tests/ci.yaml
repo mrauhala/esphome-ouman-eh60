@@ -75,6 +75,14 @@ binary_sensor:
   - platform: ouman_eh60
     type: connected
     name: Connected
+  - platform: ouman_eh60
+    type: armed
+    name: Burglar alarm armed
+
+number:
+  - platform: ouman_eh60
+    type: frost_limit
+    name: Frost alarm limit
 
 text_sensor:
   - platform: ouman_eh60
@@ -88,9 +96,16 @@ text_sensor:
     name: Last AT command
 
 button:
+  - platform: ouman_eh60
+    type: arm
+    name: Arm burglar alarm
+  - platform: ouman_eh60
+    type: refresh
+    name: Refresh now
   - platform: template
     name: Refresh
     on_press:
       - ouman_eh60.refresh: eh60
       - ouman_eh60.sync_clock: eh60
       - ouman_eh60.loopback_test: eh60
+      - ouman_eh60.arm: eh60

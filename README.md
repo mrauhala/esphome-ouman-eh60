@@ -18,6 +18,9 @@ What you get in Home Assistant:
   climate entity, with presets home and away and their setpoints.
 - **Alarms** as Home Assistant events, which can become phone notifications with a
   one-tap acknowledgement (see below).
+- **Burglar alarm arming** (MURTO) and its armed state. The EH-60 cannot be disarmed by
+  message, only on site (keypad or bypass switch).
+- **Frost alarm limit** (JÄÄTV ALARAJAHÄL), readable and adjustable.
 - **Clock sync**: the EH-60's clock is set after start and every night at 03:30.
 - Any other EH-60 command through an action, for example `EH01 HÄLYTYKSET` (the alarm
   history), with the reply as an event.
@@ -42,6 +45,10 @@ What you get in Home Assistant:
 | EH-60 terminal **A** (the EH-60 transmits) | the module's RS-232 input, DB9 **pin 3** on common modules |
 | EH-60 terminal **C** (the EH-60 receives) | the module's RS-232 output, DB9 **pin 2** |
 | EH-60 terminal **⊥** next to them | DB9 **pin 5** (ground) |
+
+**If you have Ouman's original serial cable** (a DB9 connector at one end, and leads
+coloured like the modem cable's at the other), use it: wire its leads to A, C and ⊥ by colour,
+then plug the DB9 into the MAX3232 module.
 
 A, C and ⊥ are the modem terminals on the EH-60's top terminal row, where the original
 modem cable was connected (on the unit this was tested on: yellow to A, green to C, brown
@@ -86,7 +93,7 @@ ouman_eh60:
 | `unit_id` | `EH01` | The EH-60's name (LAITETUNNUS), the first word of every message. |
 | `service_code` | `0000` | Service code (HUOLTOKOODI), needed for reading and changing settings. |
 | `poll_interval` | `15min` | How often to ask for the measurements (MITTAUKSET). `never` turns it off. |
-| `settings_interval` | `6h` | How often to read the thermostat settings (ASETUSARVOT TERMO). |
+| `settings_interval` | `6h` | How often to read the thermostat and frost alarm settings (ASETUSARVOT TERMO, JÄÄTV). |
 | `time_id` | – | A time source. Needed for the clock sync and for message timestamps. |
 | `clock_sync` | `true` | Set the EH-60's clock after start and every night at 03:30. |
 | `sender` | `+358400000000` | The phone number the EH-60 sees as the sender of messages handed to it. Its replies go to this number. It does not need to exist. |
@@ -101,6 +108,9 @@ ouman_eh60:
 | `sensor` | `channel: 1–9` | A temperature input, usually M5 (outdoor) or M6 (room). An open or shorted input (−50 °C / 130 °C, no sensor) reads as unknown. |
 | `binary_sensor` | `channel: 1–9` | Channel 1 is the home/away state (on = home). Channels 2–9 are the ON/OFF inputs: M2 bypass (Ohisulkija: on = burglar alarm bypassed), M3 leak, M4 fire, M7 doors and windows, M8 motion, M9 power cut. |
 | `binary_sensor` | `type: connected` | On while the EH-60 answers (off after two missed polls). |
+| `binary_sensor` | `type: armed` | On while the burglar alarm is armed (the bypass M2 is OFF). |
+| `number` | `type: frost_limit` | The frost alarm limit (JÄÄTV ALARAJAHÄL), −50…50 °C, read with the thermostat settings. |
+| `button` | `type: arm`, `refresh`, `sync_clock` or `loopback_test` | Arm the burglar alarm; read everything now; set the clock now; see [Wiring](#wiring). |
 | `switch` | `type: home` | On = KOTONA (home), off = POISSA (away). Its state always comes from the EH-60; a restart never changes home/away. |
 | `climate` | `temperature_channel` (default 6) | The room thermostat. Presets home and away switch KOTONA/POISSA; the target temperature is PÄIVÄASARVO at home and YÖASARVO away. |
 | `text_sensor` | `type: last_message`, `last_alarm` or `last_command` | The latest message (first 255 bytes), the latest alarm's summary, and the latest AT command (diagnostics). |
@@ -111,7 +121,8 @@ ouman_eh60:
 |---|---|
 | `ouman_eh60.send_message` (`message`) | Hand the EH-60 any text message, as if it came by SMS. |
 | `ouman_eh60.acknowledge_alarm` (`alarm_id`) | Acknowledge an alarm received since start by sending it back. |
-| `ouman_eh60.refresh` | Ask for the measurements and the thermostat settings now. |
+| `ouman_eh60.refresh` | Ask for the measurements and the thermostat and frost settings now. |
+| `ouman_eh60.arm` | Arm the burglar alarm (`EH01 MURTO`). Disarming is only possible on site. |
 | `ouman_eh60.sync_clock` | Set the EH-60's clock now. |
 | `ouman_eh60.loopback_test` | See [Wiring](#wiring). |
 
@@ -204,6 +215,11 @@ Commands that were tested:
 | `EH01 0000 ASETUSARVOT: TERMO Termostaattitoiminta: PÄIVÄASARVO=21.0C YÖASARVO=18.0C EROALUE=1.0C` | `EH01 0000 Muutettu: ASETUSARVOT: TERMO: PÄIVÄASARVO=21 YÖASARVO=18 EROALUE=1` |
 | `EH01 KELLONAIKA: 20.12.2026 09:53` | `EH01 Muutettu: KELLONAIKA: 20.12.2026 09:53` |
 | `EH01 HÄLYTYKSET` | The latest five alarms and their states. |
+| `EH01 0000 ASETUSARVOT JÄÄTV` | `EH01 0000 ASETUSARVOT: JÄÄTV Jäätymisvaara: HÄL.VIIVE=30s ALARAJAHÄL=5.0C` |
+| `EH01 0000 ASETUSARVOT: JÄÄTV Jäätymisvaara: HÄL.VIIVE=30s ALARAJAHÄL=5.0C` | `EH01 0000 Muutettu: ASETUSARVOT: JÄÄTV: HÄL.VIIVE=30 ALARAJAHÄL=5` |
+| `EH01 0000 ASETUSARVOT TILAV` / `KUORI` | `... TULOVIIVE=30s POISTVIIVE=30s HÄLYAIKA=10min` (entry/exit delay, siren time) |
+| `EH01 MURTO` | `EH01 Muutettu: MURTO: M2 Ohisulkija=ON *OFF` (armed; from the manual) |
+| `EH01 0000 MITTAUKSET` | Alarm resistance thresholds only, e.g. `M3 Vuotovahti: RESISTANSSI=10kohm/` |
 | (an alarm sent back) | No reply; the history then shows `AKTIIVINEN KUITATTU`. |
 
 In replies, a `*` marks the active option. Settings are changed by sending the edited

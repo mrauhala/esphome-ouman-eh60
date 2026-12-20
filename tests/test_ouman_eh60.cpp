@@ -25,6 +25,7 @@ int main() {
   sensor::Sensor room, outdoor; binary_sensor::BinarySensor home, bypass, leak, motion, power, conn; text_sensor::TextSensor last, alarm_txt;
   m.set_temperature_sensor(6, &room); m.set_temperature_sensor(5, &outdoor);
   m.set_channel_sensor(1, &home); m.set_channel_sensor(2, &bypass); m.set_channel_sensor(3, &leak); m.set_channel_sensor(8, &motion); m.set_channel_sensor(9, &power);
+  binary_sensor::BinarySensor armed; m.set_armed_sensor(&armed);
   m.set_connected_sensor(&conn); m.set_last_message_sensor(&last); m.set_last_alarm_sensor(&alarm_txt);
   int alarms = 0, states = 0; std::string alarm_id, alarm_msg, alarm_sum;
   m.add_on_alarm_callback([&](std::string id, std::string msg, std::string sum) { alarms++; alarm_id = id; alarm_msg = msg; alarm_sum = sum; });
@@ -77,6 +78,31 @@ int main() {
   m.eh60_sends("EH01 0000 Muutettu: ASETUSARVOT: TERMO: PÄIVÄASARVO=21 YÖASARVO=16 EROALUE=1");  // real reply format
   check("confirmation parsed", *m.setpoint(true) == 21.0f && *m.setpoint(false) == 16.0f);
 
+  // frost alarm limit: the real reply, then a change keeps the delay
+  check("frost limit change refused before settings known", !m.set_frost_limit(6.0f));
+  m.idle(10000); m.idle(10000); m.idle(10000);
+  m.eh60_sends("EH01 0000 ASETUSARVOT: JÄÄTV Jäätymisvaara: HÄL.VIIVE=30s ALARAJAHÄL=5.0C");
+  check("frost limit read", m.frost_limit().has_value() && *m.frost_limit() == 5.0f);
+  check("frost limit change", m.set_frost_limit(7.0f));
+  out = m.idle(10000);
+  check("frost limit message", out.find(gsm("EH01 0000 ASETUSARVOT: JÄÄTV Jäätymisvaara: HÄL.VIIVE=30s ALARAJAHÄL=7.0C")) != std::string::npos, out);
+  m.eh60_sends("EH01 0000 ASETUSARVOT: JÄÄTV Jäätymisvaara: ALARAJAHÄL=5C HÄLVIIVE=2s");  // the manual's format
+  check("manual's format read too", *m.frost_limit() == 5.0f);
+  m.eh60_sends("EH01 0000 Muutettu: ASETUSARVOT: JÄÄTV: HÄL.VIIVE=30 ALARAJAHÄL=6");  // real confirmation
+  check("confirmation read", *m.frost_limit() == 6.0f);
+  m.eh60_sends("EH01 0000 ASETUSARVOT: PALOH Palohälytys: HÄL.VIIVE=9s");
+  out = m.idle(10000); m.set_frost_limit(7.0f); out = m.idle(10000);
+  check("fire alarm delay is not the frost delay", out.find(gsm("HÄL.VIIVE=2s")) != std::string::npos, out);
+  m.timers["settings"](); out = m.idle(10000); out += m.idle(10000);
+  check("settings poll reads TERMO and JÄÄTV", out.find("ASETUSARVOT TERMO") != std::string::npos && out.find(gsm("ASETUSARVOT JÄÄTV")) != std::string::npos, out);
+
+  // arming: only by message, confirmed by the bypass going OFF
+  check("bypass on = not armed", !armed.state);
+  m.arm(); out = m.idle(10000);
+  check("MURTO sent", out.find("EH01 MURTO\r\n") != std::string::npos, out);
+  m.eh60_sends("EH01 Muutettu: MURTO: M2 Ohisulkija=ON *OFF");
+  check("armed after confirmation", armed.state && !bypass.state);
+
   // home/away
   m.set_home(true); out = m.idle(10000);
   check("KOTONA sent", out.find("EH01 KOTONA\r\n") != std::string::npos, out);
@@ -112,9 +138,10 @@ int main() {
   m.eh60_sends("EH01 Muutettu: KELLONAIKA: 21.12.2026 03:32");
 
   // polling timers queue the requests
-  m.timers["poll"](); m.timers["settings"](); check("poll + settings queued", m.queued() == 2);
+  m.timers["poll"](); m.timers["settings"](); check("poll + settings queued", m.queued() == 3);
   out = m.idle(10000); check("poll", out.find("EH01 MITTAUKSET") != std::string::npos, out);
   out = m.idle(10000); check("settings", out.find("EH01 0000 ASETUSARVOT TERMO") != std::string::npos, out);
+  out = m.idle(10000); check("frost settings", out.find(gsm("EH01 0000 ASETUSARVOT JÄÄTV")) != std::string::npos, out);
 
   // connection drops after two missed polls
   fake_ms() += 2000000; m.timers["status"](); check("disconnected", !conn.state);

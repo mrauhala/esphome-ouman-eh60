@@ -17,6 +17,8 @@ struct Report {
   std::optional<float> home_setpoint;    // ASETUSARVOT TERMO: PÄIVÄASARVO
   std::optional<float> away_setpoint;    // YÖASARVO
   std::optional<float> hysteresis;       // EROALUE
+  std::optional<float> frost_limit;      // ASETUSARVOT JÄÄTV: ALARAJAHÄL, the frost alarm limit
+  std::optional<float> frost_delay;      // HÄL.VIIVE, seconds below the limit before the alarm
   std::optional<std::string> clock;      // KELLONAIKA "dd.mm.yyyy hh:mm"
 
   bool alarm{false};          // an alarm (EH01 HÄLYTYS!: ...), to be acknowledged by sending it back

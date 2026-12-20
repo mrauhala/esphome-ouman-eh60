@@ -96,6 +96,12 @@ Report parse_report(const std::string &utf8) {
   r.home_setpoint = setting(msg, "PÄIVÄASARVO");
   r.away_setpoint = setting(msg, "YÖASARVO");
   r.hysteresis = setting(msg, "EROALUE");
+  if (msg.find("JÄÄTV") != std::string::npos) {  // other functions have an alarm delay too
+    r.frost_limit = setting(msg, "ALARAJAHÄL");
+    r.frost_delay = setting(msg, "HÄL.VIIVE");  // the manual also spells it HÄLVIIVE
+    if (!r.frost_delay.has_value())
+      r.frost_delay = setting(msg, "HÄLVIIVE");
+  }
 
   // Measurement channels: "M6 Huonelämpötila=23.0C/ M7 Ovi- ja ikkunatunn.=OFF/ ..."
   for (size_t i = 0; i + 2 < msg.size(); i++) {
