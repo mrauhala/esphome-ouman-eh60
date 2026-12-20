@@ -211,6 +211,13 @@ reply back.
 
 ### Things to know
 
+- **Configure only the inputs that are wired.** The EH-60 can't tell an empty ON/OFF input
+  from a quiet sensor. Its manual has installers terminate unused inputs so they read as
+  normal: M3 (leak) left open reads *dry*, M2 and M4 are shorted, and M7/M8 get a ~5 kΩ
+  resistor. `EH01 0000 MITTAUKSET` (with the service code) shows only the alarm thresholds,
+  not measured values. Temperature inputs are the exception: an open input reads −50 °C and a
+  shorted one +130 °C, and both show as unknown. Check the terminals, or look for past
+  alarms from an input in `EH01 HÄLYTYKSET`.
 - **Home/away is more than a thermostat preset.** Depending on how the EH-60 is wired,
   POISSA (away) can also close a water valve or drive other relays.
 - The away setpoint (YÖASARVO) is used only while the EH-60's own timer (Q1) is on and the
