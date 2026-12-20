@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"  # weekly: catch ESPHome API changes
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: make -C tests
+
+  esphome-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: esphome-${{ runner.os }}-${{ hashFiles('tests/ci.yaml') }}
+          restore-keys: esphome-${{ runner.os }}-
+      - run: pip install esphome
+      - run: esphome compile tests/ci.yaml

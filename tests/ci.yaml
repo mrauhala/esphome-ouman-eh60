@@ -1,0 +1,96 @@
+# Compile check for CI: every platform of the component, no secrets.
+esphome:
+  name: ouman-eh60-ci
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+
+logger:
+
+api:
+  actions:
+    - action: send_message
+      variables:
+        message: string
+      then:
+        - ouman_eh60.send_message:
+            message: !lambda return message;
+    - action: acknowledge_alarm
+      variables:
+        alarm_id: string
+      then:
+        - ouman_eh60.acknowledge_alarm:
+            alarm_id: !lambda return alarm_id;
+
+wifi:
+  ssid: ci
+  password: ci-password
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+uart:
+  tx_pin: GPIO17
+  rx_pin: GPIO16
+  baud_rate: 9600
+
+ouman_eh60:
+  id: eh60
+  time_id: ha_time
+  on_message:
+    - logger.log:
+        format: "%s: %s"
+        args: [number.c_str(), message.c_str()]
+  on_alarm:
+    - logger.log:
+        format: "alarm %s: %s"
+        args: [alarm_id.c_str(), summary.c_str()]
+
+climate:
+  - platform: ouman_eh60
+    name: Thermostat
+
+switch:
+  - platform: ouman_eh60
+    type: home
+    name: Home
+
+sensor:
+  - platform: ouman_eh60
+    channel: 6
+    name: Room temperature
+
+binary_sensor:
+  - platform: ouman_eh60
+    channel: 3
+    name: Leak
+  - platform: ouman_eh60
+    type: connected
+    name: Connected
+
+text_sensor:
+  - platform: ouman_eh60
+    type: last_message
+    name: Last message
+  - platform: ouman_eh60
+    type: last_alarm
+    name: Last alarm
+  - platform: ouman_eh60
+    type: last_command
+    name: Last AT command
+
+button:
+  - platform: template
+    name: Refresh
+    on_press:
+      - ouman_eh60.refresh: eh60
+      - ouman_eh60.sync_clock: eh60
+      - ouman_eh60.loopback_test: eh60

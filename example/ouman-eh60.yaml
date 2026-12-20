@@ -1,0 +1,156 @@
+# Ouman EH-60 -> Home Assistant over its modem port, with an ESP32 and a MAX3232 module.
+# Entity names are in Finnish, like the EH-60's own texts; rename as you like.
+
+substitutions:
+  rx_pin: GPIO16   # if the log shows nothing from the EH-60, swap these two
+  tx_pin: GPIO17
+
+esphome:
+  name: ouman-eh60
+  friendly_name: Ouman EH-60
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://mrauhala/esphome-ouman-eh60
+    components: [ouman_eh60]
+
+logger:
+
+api:
+  encryption:
+    key: !secret ouman_eh60_api_key
+  actions:
+    # Home Assistant action esphome.ouman_eh60_send_message: hand the EH-60 any message,
+    # as if it came by SMS. It answers to on_message (event esphome.ouman_sms below).
+    - action: send_message
+      variables:
+        message: string
+      then:
+        - ouman_eh60.send_message:
+            message: !lambda return message;
+    - action: acknowledge_alarm
+      variables:
+        alarm_id: string
+      then:
+        - ouman_eh60.acknowledge_alarm:
+            alarm_id: !lambda return alarm_id;
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+uart:
+  id: eh60_uart
+  tx_pin: ${tx_pin}
+  rx_pin: ${rx_pin}
+  baud_rate: 9600
+
+ouman_eh60:
+  id: eh60
+  time_id: ha_time         # for the clock sync; leave out to never set the EH-60's clock
+  # unit_id: EH01          # the EH-60's name (LAITETUNNUS)
+  # service_code: "0000"   # HUOLTOKOODI, for reading and changing settings
+  # poll_interval: 15min   # measurements (MITTAUKSET)
+  # settings_interval: 6h  # thermostat settings (ASETUSARVOT TERMO)
+  on_message:
+    - homeassistant.event:
+        event: esphome.ouman_sms
+        data:
+          number: !lambda return number;
+          text: !lambda return message;
+  on_alarm:
+    - homeassistant.event:
+        event: esphome.ouman_alarm
+        data:
+          alarm_id: !lambda return alarm_id;
+          message: !lambda return message;
+          summary: !lambda return summary;
+
+climate:
+  - platform: ouman_eh60
+    name: Termostaatti
+
+switch:
+  - platform: ouman_eh60
+    type: home
+    name: Kotona
+
+sensor:
+  - platform: ouman_eh60
+    channel: 6
+    name: Huonelämpötila
+  - platform: ouman_eh60
+    channel: 5
+    name: Ulkolämpötila
+
+binary_sensor:
+  - platform: ouman_eh60
+    channel: 2
+    name: Ohisulkija
+    icon: mdi:shield-off-outline
+  - platform: ouman_eh60
+    channel: 3
+    name: Vuotovahti
+    device_class: moisture
+  - platform: ouman_eh60
+    channel: 4
+    name: Palovaroitin
+    device_class: smoke
+  - platform: ouman_eh60
+    channel: 7
+    name: Ovet ja ikkunat
+    device_class: opening
+  - platform: ouman_eh60
+    channel: 8
+    name: Liiketunnistin
+    device_class: motion
+  - platform: ouman_eh60
+    channel: 9
+    name: Sähkökatko
+    device_class: problem
+  - platform: ouman_eh60
+    type: connected
+    name: Yhteys
+    device_class: connectivity
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: ouman_eh60
+    type: last_message
+    name: Viimeisin viesti
+  - platform: ouman_eh60
+    type: last_alarm
+    name: Viimeisin hälytys
+  - platform: ouman_eh60
+    type: last_command
+    name: Viimeisin AT-komento
+    entity_category: diagnostic
+
+button:
+  - platform: template
+    name: Päivitä
+    on_press:
+      - ouman_eh60.refresh: eh60
+  - platform: template
+    name: Aseta kello
+    entity_category: config
+    on_press:
+      - ouman_eh60.sync_clock: eh60
+  # Installation aid: with the EH-60 unplugged, bridge DB9 pins 2 and 3 of the MAX3232
+  # module and press. "Viimeisin AT-komento" shows the result.
+  - platform: template
+    name: Silmukkatesti
+    entity_category: diagnostic
+    on_press:
+      - ouman_eh60.loopback_test: eh60
