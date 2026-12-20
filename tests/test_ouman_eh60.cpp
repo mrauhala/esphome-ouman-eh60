@@ -92,7 +92,7 @@ int main() {
   check("confirmation read", *m.frost_limit() == 6.0f);
   m.eh60_sends("EH01 0000 ASETUSARVOT: PALOH Palohälytys: HÄL.VIIVE=9s");
   out = m.idle(10000); m.set_frost_limit(7.0f); out = m.idle(10000);
-  check("fire alarm delay is not the frost delay", out.find(gsm("HÄL.VIIVE=2s")) != std::string::npos, out);
+  check("fire alarm delay is not the frost delay", out.find(gsm("HÄL.VIIVE=30s")) != std::string::npos && out.find("=9s") == std::string::npos, out);
   m.timers["settings"](); out = m.idle(10000); out += m.idle(10000);
   check("settings poll reads TERMO and JÄÄTV", out.find("ASETUSARVOT TERMO") != std::string::npos && out.find(gsm("ASETUSARVOT JÄÄTV")) != std::string::npos, out);
 
