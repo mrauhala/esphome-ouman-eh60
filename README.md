@@ -9,6 +9,8 @@ lets an ESP32 stand in for that modem. The EH-60 keeps working exactly as before
 "text messages" go to Home Assistant instead of the mobile network. No SIM card, no mobile
 network and no SMS costs are involved, and it works after the original modem is gone.
 
+![The EH-60 in Home Assistant: thermostat with home/away presets, frost alarm limit, inputs, last message and buttons](docs/home-assistant.png)
+
 What you get in Home Assistant:
 
 - **Measurements**: room and outdoor temperature (M5/M6) and the ON/OFF inputs: alarm
